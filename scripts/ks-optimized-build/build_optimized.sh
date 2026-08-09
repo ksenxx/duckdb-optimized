@@ -36,12 +36,26 @@ cmake --build "build/${NAME}-gen" --target benchmark_runner -j "$(nproc)"
 
 echo "=== stage 2/3: PGO training run ==="
 RUNNER="build/${NAME}-gen/benchmark/benchmark_runner"
-"$RUNNER" 'benchmark/tpch/sf1/.*' --timed-runs 2 2>/dev/null >/dev/null || true
-"$RUNNER" 'benchmark/tpcds/sf1/.*' --timed-runs 1 2>/dev/null >/dev/null || true
-"$RUNNER" 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1 2>/dev/null >/dev/null || true
+# Training is best-effort (a failed suite only degrades the profile), but never
+# fail silently: report which suite failed so a bad profile is noticed.
+train() {
+  local suite="$1"; shift
+  local status=0
+  "$RUNNER" "$suite" "$@" 2>/dev/null >/dev/null || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "WARNING: PGO training run failed for suite '$suite' (exit $status); profile may be incomplete" >&2
+  fi
+}
+train 'benchmark/tpch/sf1/.*' --timed-runs 2
+train 'benchmark/tpcds/sf1/.*' --timed-runs 1
+train 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1
 llvm-profdata-18 merge -output="$PROFDIR/merged.profdata" "$PROFDIR"/*.profraw
 
 echo "=== stage 3/3: optimized build ==="
+# merged.profdata is not a declared ninja dependency of the object files, so a
+# reused build dir could keep objects compiled against a stale profile from an
+# earlier run. Start stage 3 from scratch to guarantee reproducibility.
+rm -rf "build/${NAME}"
 cmake "${common[@]}" -B "build/${NAME}" \
   -DCMAKE_C_FLAGS="$USEFLAGS" -DCMAKE_CXX_FLAGS="$USEFLAGS" \
   -DCMAKE_EXE_LINKER_FLAGS="$LINKUSE" -DCMAKE_SHARED_LINKER_FLAGS="$LINKUSE"

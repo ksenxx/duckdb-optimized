@@ -18,8 +18,18 @@ rm -rf "$FD"; mkdir -p "$FD"
 
 llvm-bolt-18 -instrument "$B" -o "$B.inst" \
   --instrumentation-file="$FD/prof.fdata" --instrumentation-file-append-pid
-"$B.inst" 'benchmark/tpch/sf1/.*' --timed-runs 1 2>/dev/null >/dev/null || true
-"$B.inst" 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1 2>/dev/null >/dev/null || true
+# Training is best-effort (a failed suite only degrades the profile), but never
+# fail silently: report which suite failed so a bad profile is noticed.
+train() {
+  local suite="$1"; shift
+  local status=0
+  "$B.inst" "$suite" "$@" 2>/dev/null >/dev/null || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "WARNING: BOLT training run failed for suite '$suite' (exit $status); profile may be incomplete" >&2
+  fi
+}
+train 'benchmark/tpch/sf1/.*' --timed-runs 1
+train 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1
 merge-fdata-18 "$FD"/prof.fdata.* > "$FD/merged.fdata"
 llvm-bolt-18 "$B" -o "$OUT" -data="$FD/merged.fdata" \
   -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions \

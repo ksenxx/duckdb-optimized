@@ -250,17 +250,18 @@ static void RegexReplaceFunction(DataChunk &args, ExpressionState &state, Vector
 	if (info.constant_pattern) {
 		auto &lstate = ExecuteFunctionState::GetFunctionState(state)->Cast<RegexLocalState>();
 		auto &re = lstate.constant_pattern;
-		// Validate a constant replacement once per chunk instead of once per row.
+		// Validate a constant replacement once per chunk instead of once per row. The check is
+		// performed lazily inside the executor callback (i.e. only for rows with non-NULL
+		// arguments) so that chunks whose rows are all NULL never raise a validation error,
+		// matching the per-row semantics of the unoptimized code.
+		const bool replace_is_constant = replaces.GetVectorType() == VectorType::CONSTANT_VECTOR;
 		bool replace_checked = false;
-		if (replaces.GetVectorType() == VectorType::CONSTANT_VECTOR && !ConstantVector::IsNull(replaces)) {
-			CheckRewrite(re, CreateStringPiece(*ConstantVector::GetData<string_t>(replaces)));
-			replace_checked = true;
-		}
 		BinaryExecutor::Execute<string_t, string_t, string_t>(
 		    strings, replaces, result, [&](string_t input, string_t replace) {
 			    auto replace_piece = CreateStringPiece(replace);
 			    if (!replace_checked) {
 				    CheckRewrite(re, replace_piece);
+				    replace_checked = replace_is_constant;
 			    }
 			    auto in_piece = CreateStringPiece(input);
 			    if (ShouldPreScan(re, replace_piece) &&

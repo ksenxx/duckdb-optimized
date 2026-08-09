@@ -29,8 +29,8 @@ regexp source optimizations on this branch:
 | h2oai            | 1.23x           |
 | ClickBench       | 1.24x           |
 
-Notable per-query: ClickBench q28 (regexp_replace-heavy) is **1.8x** thanks to
-the source-level RE2/regexp changes in this branch.
+Notable per-query: ClickBench q28 (regexp_replace-heavy) improves **~1.73x**
+in the final stack (1.79x from the source-level regexp changes alone).
 
 Methodology notes:
 
