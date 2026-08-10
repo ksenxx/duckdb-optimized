@@ -1,5 +1,10 @@
 # ks-optimized-build
 
+> **Note:** this branch is an unofficial, experimental fork of
+> [duckdb/duckdb](https://github.com/duckdb/duckdb). It is not affiliated with
+> or endorsed by the DuckDB Foundation. It modifies the vendored RE2 regex
+> engine and produces host-specific (`-march=native`) binaries.
+
 A reproducible pipeline that makes this DuckDB tree measurably faster on the
 official in-repo benchmark suites, without touching any benchmark query, data,
 or setting.
@@ -9,10 +14,11 @@ or setting.
 1. `build_optimized.sh [name]` — builds `benchmark_runner` with
    clang-18, `-march=native`, thin-LTO, and profile-guided optimization
    (3-stage: instrumented build → training run on TPC-H sf1 + TPC-DS sf1 +
-   micro aggregate/join/string/sort → optimized rebuild). The binary keeps
+   micro aggregate/join/string → optimized rebuild). The binary keeps
    relocations (`-Wl,-q`) so BOLT can run afterwards.
 2. `bolt.sh [name]` — optional llvm-bolt post-link layout pass
-   (instrumentation mode; no LBR needed).
+   (instrumentation mode; no LBR needed). BOLT trains on TPC-H sf1 + micro
+   aggregate/join/string only.
 
 ## Measured results
 
@@ -34,9 +40,9 @@ in the final stack (1.79x from the source-level regexp changes alone).
 
 Methodology notes:
 
-- PGO/BOLT training uses TPC-H/TPC-DS/micro only; IMDB, ClickBench and h2oai
-  are held out and still improve, so the profile generalizes and the numbers
-  are not overfit to the training workload.
+- PGO trains on TPC-H/TPC-DS/micro and BOLT on TPC-H/micro only; IMDB,
+  ClickBench and h2oai are held out and still improve, so the profile
+  generalizes and the numbers are not overfit to the training workload.
 - ClickBench q24 fails the runner's answer verification identically in the
   stock build (pre-existing upstream nondeterminism) and is excluded on both
   sides.

@@ -10,6 +10,9 @@
 # Usage: scripts/ks-optimized-build/bolt.sh [BUILD_DIR_NAME]
 set -eu
 NAME="${1:-optimized}"
+case "$NAME" in
+  ''|*[!A-Za-z0-9._-]*) echo "invalid build name '$NAME' (allowed: A-Za-z0-9._-)" >&2; exit 1;;
+esac
 cd "$(dirname "$0")/../.."
 B="build/${NAME}/benchmark/benchmark_runner"
 OUT="build/${NAME}/benchmark/benchmark_runner.bolt"
@@ -29,7 +32,7 @@ train() {
   fi
 }
 train 'benchmark/tpch/sf1/.*' --timed-runs 1
-train 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1
+train 'benchmark/micro/(aggregate|join|string)/.*' --timed-runs 1
 merge-fdata-18 "$FD"/prof.fdata.* > "$FD/merged.fdata"
 llvm-bolt-18 "$B" -o "$OUT" -data="$FD/merged.fdata" \
   -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions \

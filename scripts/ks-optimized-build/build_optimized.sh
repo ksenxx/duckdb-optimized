@@ -6,7 +6,7 @@
 # (interleaved A/B, medians, geomean over queries; answers verified by the runner):
 #   TPC-H sf1 1.15x, TPC-DS sf1 1.18x, IMDB/JOB 1.21x, h2oai 1.23x, ClickBench 1.24x
 #
-# PGO training uses TPC-H sf1 + TPC-DS sf1 + micro (aggregate/join/string/sort).
+# PGO training uses TPC-H sf1 + TPC-DS sf1 + micro (aggregate/join/string).
 # IMDB/JOB, ClickBench and h2oai were held out from training and still improve,
 # i.e. the profile generalizes.
 #
@@ -14,6 +14,9 @@
 # Usage: scripts/ks-optimized-build/build_optimized.sh [BUILD_DIR_NAME]
 set -eu
 NAME="${1:-optimized}"
+case "$NAME" in
+  ''|*[!A-Za-z0-9._-]*) echo "invalid build name '$NAME' (allowed: A-Za-z0-9._-)" >&2; exit 1;;
+esac
 cd "$(dirname "$0")/../.."
 PROFDIR="$PWD/build/${NAME}-profiles"
 rm -rf "$PROFDIR"; mkdir -p "$PROFDIR"
@@ -48,7 +51,7 @@ train() {
 }
 train 'benchmark/tpch/sf1/.*' --timed-runs 2
 train 'benchmark/tpcds/sf1/.*' --timed-runs 1
-train 'benchmark/micro/(aggregate|join|string|sort)/.*' --timed-runs 1
+train 'benchmark/micro/(aggregate|join|string)/.*' --timed-runs 1
 llvm-profdata-18 merge -output="$PROFDIR/merged.profdata" "$PROFDIR"/*.profraw
 
 echo "=== stage 3/3: optimized build ==="
